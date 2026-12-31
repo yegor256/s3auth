@@ -307,7 +307,7 @@ final class DefaultHost implements Host {
     private GetBucketWebsiteResponse website() {
         return this.bucket.client().getBucketWebsite(
             GetBucketWebsiteRequest.builder()
-                .bucket(this.bucket.name())
+                .bucket(this.bucket.bucket())
                 .build()
         );
     }

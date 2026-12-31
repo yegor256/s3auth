@@ -110,6 +110,60 @@ final class DefaultHostTest {
     }
 
     /**
+     * DefaultHost can read the index document from the website
+     * configuration of the bucket, when its name differs from the domain.
+     *
+     * @throws Exception If there is some problem inside
+     */
+    @Test
+    void loadsIndexDocumentOfBucketNamedUnlikeDomain() throws Exception {
+        final S3Client aws = Mockito.mock(S3Client.class);
+        Mockito.doAnswer(
+            (Answer<ResponseInputStream<GetObjectResponse>>) invocation -> {
+                final byte[] data = ((GetObjectRequest) invocation.getArguments()[0])
+                    .key().getBytes(StandardCharsets.UTF_8);
+                return new ResponseInputStream<>(
+                    GetObjectResponse.builder()
+                        .contentLength((long) data.length)
+                        .build(),
+                    AbortableInputStream.create(new ByteArrayInputStream(data))
+                );
+            }
+        ).when(aws).getObject(Mockito.any(GetObjectRequest.class));
+        final String bckt = "example-docs";
+        Mockito.doAnswer(
+            (Answer<GetBucketWebsiteResponse>) invocation -> {
+                if (!bckt.equals(
+                    ((GetBucketWebsiteRequest) invocation.getArguments()[0])
+                        .bucket()
+                )) {
+                    throw NoSuchBucketException.builder()
+                        .message("The specified bucket does not exist")
+                        .build();
+                }
+                return GetBucketWebsiteResponse.builder().indexDocument(
+                    IndexDocument.builder().suffix("home.html").build()
+                ).build();
+            }
+        ).when(aws).getBucketWebsite(
+            Mockito.any(GetBucketWebsiteRequest.class)
+        );
+        MatcherAssert.assertThat(
+            ResourceMocker.toString(
+                new DefaultHost(
+                    new BucketMocker().init()
+                        .withName("docs.example.com")
+                        .withBucket(bckt)
+                        .withClient(aws)
+                        .mock(),
+                    this.cloudWatch()
+                ).fetch(URI.create("/"), Range.ENTIRE, Version.LATEST)
+            ),
+            Matchers.equalTo("home.html")
+        );
+    }
+
+    /**
      * DefaultHost can show some stats in {@code #toString()}.
      */
     @Test
