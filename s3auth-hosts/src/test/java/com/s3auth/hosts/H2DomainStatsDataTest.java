@@ -4,6 +4,8 @@
  */
 package com.s3auth.hosts;
 
+import com.jcabi.jdbc.JdbcSession;
+import com.jcabi.jdbc.UrlSource;
 import java.io.File;
 import org.hamcrest.MatcherAssert;
 import org.hamcrest.Matchers;
@@ -104,6 +106,47 @@ final class H2DomainStatsDataTest {
         MatcherAssert.assertThat(
             data.all().size(),
             Matchers.is(0)
+        );
+    }
+
+    @Test
+    void getsTransferOfTwoGibibytes() throws Exception {
+        final H2DomainStatsData data = new H2DomainStatsData(
+            File.createTempFile("testLarge", "tempLarge")
+        ).init();
+        final String domain = "test-large-domain";
+        final long bytes = 2_147_483_648L;
+        data.put(domain, () -> bytes);
+        MatcherAssert.assertThat(
+            data.get(domain).bytesTransferred(),
+            Matchers.is(bytes)
+        );
+    }
+
+    @Test
+    void widensBytesColumnOfExistingTable() throws Exception {
+        final File file = File.createTempFile("testOld", "tempOld");
+        new JdbcSession(
+            new UrlSource(
+                String.format("jdbc:h2:file:%s", file.getAbsolutePath())
+            )
+        ).sql(
+            String.join(
+                " ",
+                "CREATE TABLE DOMAIN_STATS(",
+                "ID INT PRIMARY KEY auto_increment,",
+                "DOMAIN VARCHAR(255),",
+                "BYTES INT,",
+                "CREATE_TIME TIMESTAMP )"
+            )
+        ).execute();
+        final H2DomainStatsData data = new H2DomainStatsData(file).init();
+        final String domain = "test-old-domain";
+        final long bytes = 3_000_000_000L;
+        data.put(domain, () -> bytes);
+        MatcherAssert.assertThat(
+            data.get(domain).bytesTransferred(),
+            Matchers.is(bytes)
         );
     }
 }
