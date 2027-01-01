@@ -31,7 +31,7 @@ final class HtpasswdTest {
     }
 
     @Test
-    void showsStatsInToStringWithIoException() {
+    void showsStatsInToStringWithIoException() throws Exception {
         final S3Client aws = Mockito.mock(S3Client.class);
         Mockito.doThrow(S3Exception.builder().message("error").build()).when(aws)
             .getObject(Mockito.any(GetObjectRequest.class));

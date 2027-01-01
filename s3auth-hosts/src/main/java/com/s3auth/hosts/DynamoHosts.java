@@ -35,9 +35,16 @@ public final class DynamoHosts implements Hosts {
     private final transient Dynamo dynamo;
 
     /**
-     * Default ctor.
+     * Domain statistics store shared by all hosts.
      */
-    public DynamoHosts() {
+    private final transient DomainStatsData stats;
+
+    /**
+     * Default ctor.
+     *
+     * @throws IOException If the statistics store can't be initialized
+     */
+    public DynamoHosts() throws IOException {
         this(new DefaultDynamo());
     }
 
@@ -45,9 +52,22 @@ public final class DynamoHosts implements Hosts {
      * Default ctor.
      *
      * @param dnm The dynamo abstract
+     * @throws IOException If the statistics store can't be initialized
      */
-    public DynamoHosts(@NotNull final Dynamo dnm) {
+    public DynamoHosts(@NotNull final Dynamo dnm) throws IOException {
+        this(dnm, new H2DomainStatsData().init());
+    }
+
+    /**
+     * Ctor.
+     *
+     * @param dnm The dynamo abstract
+     * @param data The initialized domain statistics store
+     */
+    DynamoHosts(@NotNull final Dynamo dnm,
+        @NotNull final DomainStatsData data) {
         this.dynamo = dnm;
+        this.stats = data;
     }
 
     @Override
@@ -88,7 +108,7 @@ public final class DynamoHosts implements Hosts {
         return new RejectingHost(
             new FastHost(
                 new SmartHost(
-                    new DefaultHost(new DefaultBucket(domain))
+                    new DefaultHost(new DefaultBucket(domain), this.stats)
                 )
             ),
             "/wp-content/uploads/images/.*"

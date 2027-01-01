@@ -60,9 +60,11 @@ final class DefaultHostITCase {
 
     /**
      * DefaultHost can throw IOException for absent object.
+     *
+     * @throws Exception If there is some problem inside
      */
     @Test
-    void throwsWhenAbsentResource() {
+    void throwsWhenAbsentResource() throws Exception {
         final Host host = new DefaultHost(
             new DefaultBucket(
                 new DomainMocker().init()

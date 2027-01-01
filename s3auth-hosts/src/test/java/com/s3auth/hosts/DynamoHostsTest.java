@@ -218,10 +218,12 @@ final class DynamoHostsTest {
 
     /**
      * DynamoHosts can reject invalid user names.
+     *
+     * @throws Exception If there is some problem inside
      */
     @Test
     @Disabled
-    void rejectsInvalidUserNames() {
+    void rejectsInvalidUserNames() throws Exception {
         final Hosts hosts = new DynamoHosts(new DynamoMocker().mock());
         final User user = new UserMocker().init()
             .withIdentity("urn:unknown:4254353")

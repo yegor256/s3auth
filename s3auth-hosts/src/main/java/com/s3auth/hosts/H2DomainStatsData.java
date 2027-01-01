@@ -33,7 +33,7 @@ final class H2DomainStatsData implements DomainStatsData {
         "CREATE TABLE IF NOT EXISTS DOMAIN_STATS(",
         "ID INT PRIMARY KEY auto_increment,",
         "DOMAIN VARCHAR(255),",
-        "BYTES INT,",
+        "BYTES BIGINT,",
         "CREATE_TIME TIMESTAMP )"
     );
 
@@ -154,7 +154,12 @@ final class H2DomainStatsData implements DomainStatsData {
     H2DomainStatsData init() throws IOException {
         try {
             Class.forName("org.h2.Driver");
-            this.session().sql(H2DomainStatsData.CREATE).execute().commit();
+            this.session()
+                .sql(H2DomainStatsData.CREATE)
+                .execute()
+                .sql("ALTER TABLE DOMAIN_STATS ALTER COLUMN BYTES BIGINT")
+                .execute()
+                .commit();
         } catch (final ClassNotFoundException ex) {
             throw new IOException("H2 JDBC driver not on classpath", ex);
         } catch (final SQLException ex) {
