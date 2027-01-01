@@ -110,10 +110,43 @@ final class DefaultHostTest {
     }
 
     /**
-     * DefaultHost can show some stats in {@code #toString()}.
+     * DefaultHost can record transfers in the statistics store it was given.
+     *
+     * @throws Exception If there is some problem inside
      */
     @Test
-    void showsStatsInToString() {
+    void recordsTransferInGivenStatsStore() throws Exception {
+        final S3Client aws = Mockito.mock(S3Client.class);
+        final byte[] content = "hello".getBytes(StandardCharsets.UTF_8);
+        Mockito.doReturn(
+            new ResponseInputStream<>(
+                GetObjectResponse.builder()
+                    .contentLength((long) content.length)
+                    .build(),
+                AbortableInputStream.create(new ByteArrayInputStream(content))
+            )
+        ).when(aws).getObject(Mockito.any(GetObjectRequest.class));
+        final DomainStatsData data = Mockito.mock(DomainStatsData.class);
+        ResourceMocker.toString(
+            new DefaultHost(
+                new BucketMocker().init().withClient(aws).mock(),
+                this.cloudWatch(),
+                data
+            ).fetch(URI.create("/a.txt"), Range.ENTIRE, Version.LATEST)
+        );
+        Mockito.verify(data).put(
+            Mockito.anyString(),
+            Mockito.argThat(stats -> stats.bytesTransferred() == content.length)
+        );
+    }
+
+    /**
+     * DefaultHost can show some stats in {@code #toString()}.
+     *
+     * @throws Exception If there is some problem inside
+     */
+    @Test
+    void showsStatsInToString() throws Exception {
         MatcherAssert.assertThat(
             new DefaultHost(new BucketMocker().init().mock()),
             Matchers.hasToString(Matchers.notNullValue())
@@ -284,9 +317,11 @@ final class DefaultHostTest {
 
     /**
      * DefaultHost can retrieve Cloudwatch stats and cache the results.
+     *
+     * @throws Exception If there is some problem inside
      */
     @Test
-    void retrievesAndCachesCloudWatchStats() {
+    void retrievesAndCachesCloudWatchStats() throws Exception {
         final long sum = 10;
         final CloudWatch cloudwatch = this.cloudWatch();
         Mockito.doReturn(

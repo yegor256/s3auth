@@ -84,15 +84,29 @@ final class DefaultHost implements Host {
     private final transient Host.CloudWatch cloudwatch;
 
     /**
+     * Domain statistics store, initialized once at startup.
+     */
+    private final transient DomainStatsData data;
+
+    /**
      * Public ctor.
      *
      * @param bckt The S3 bucket to use
+     * @throws IOException If the statistics store can't be initialized
      */
-    DefaultHost(@NotNull final Bucket bckt) {
-        this(
-            bckt,
-            DefaultHost.CLOUDWATCH
-        );
+    DefaultHost(@NotNull final Bucket bckt) throws IOException {
+        this(bckt, new H2DomainStatsData().init());
+    }
+
+    /**
+     * Public ctor.
+     *
+     * @param bckt The S3 bucket to use
+     * @param stats The initialized domain statistics store
+     */
+    DefaultHost(@NotNull final Bucket bckt,
+        @NotNull final DomainStatsData stats) {
+        this(bckt, DefaultHost.CLOUDWATCH, stats);
     }
 
     /**
@@ -100,15 +114,32 @@ final class DefaultHost implements Host {
      *
      * @param bckt The S3 bucket to use
      * @param cwatch The Amazon Cloudwatch client
+     * @throws IOException If the statistics store can't be initialized
      */
     DefaultHost(
         @NotNull final Bucket bckt,
         @NotNull final Host.CloudWatch cwatch
+    ) throws IOException {
+        this(bckt, cwatch, new H2DomainStatsData().init());
+    }
+
+    /**
+     * Primary ctor.
+     *
+     * @param bckt The S3 bucket to use
+     * @param cwatch The Amazon Cloudwatch client
+     * @param stats The initialized domain statistics store
+     */
+    DefaultHost(
+        @NotNull final Bucket bckt,
+        @NotNull final Host.CloudWatch cwatch,
+        @NotNull final DomainStatsData stats
     ) {
         this.bucket = bckt;
         this.htpasswd = new Htpasswd(this);
         this.cloudwatch = cwatch;
         this.statistics = new DefaultHost.HostStats(this.bucket);
+        this.data = stats;
     }
 
     @Override
@@ -141,10 +172,9 @@ final class DefaultHost implements Host {
         this.validate();
         Resource resource = null;
         final Collection<String> errors = new ArrayList<>(2);
-        final DomainStatsData data = new H2DomainStatsData().init();
         for (final DefaultHost.ObjectName name : this.names(uri)) {
             final Attempt outcome =
-                this.attempt(name, range, version, data, errors);
+                this.attempt(name, range, version, errors);
             if (outcome.resource() != null) {
                 resource = outcome.resource();
             }
@@ -192,12 +222,14 @@ final class DefaultHost implements Host {
     }
 
     private Attempt attempt(final DefaultHost.ObjectName name,
-        final Range range, final Version version, final DomainStatsData data,
+        final Range range, final Version version,
         final Collection<String> errors) throws IOException {
         Resource resource = null;
         boolean done = false;
         try {
-            resource = DefaultHost.fetchOne(this.bucket, name, range, version, data);
+            resource = DefaultHost.fetchOne(
+                this.bucket, name, range, version, this.data
+            );
             done = true;
         } catch (final NoSuchBucketException ex) {
             throw new IOException(
@@ -219,7 +251,7 @@ final class DefaultHost implements Host {
                 errors.add(String.format("'%s': %s", name, ex.getMessage()));
             }
         } catch (final S3Exception ex) {
-            resource = this.errorDocument(name, data, ex, errors);
+            resource = this.errorDocument(name, ex, errors);
         }
         return new Attempt(resource, done);
     }
@@ -258,8 +290,7 @@ final class DefaultHost implements Host {
     }
 
     private Resource errorDocument(final DefaultHost.ObjectName name,
-        final DomainStatsData data, final S3Exception err,
-        final Collection<String> errors) {
+        final S3Exception err, final Collection<String> errors) {
         Resource resource = null;
         if (err.statusCode() >= HttpURLConnection.HTTP_BAD_REQUEST
             && err.statusCode() < HttpURLConnection.HTTP_INTERNAL_ERROR
@@ -280,7 +311,7 @@ final class DefaultHost implements Host {
                             this.bucket.bucket(), config.errorDocument().key(),
                             Range.ENTIRE, Version.LATEST
                         ),
-                        data
+                        this.data
                     );
                 }
             } catch (final S3Exception exc) {
